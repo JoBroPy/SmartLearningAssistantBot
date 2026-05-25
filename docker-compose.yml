@@ -1,0 +1,117 @@
+services:
+  bot:
+    build: .
+    container_name: edu-bot
+    command: ["python", "main.py"]
+    env_file: .env
+    environment:
+      # Внутри Docker: обращаемся к LLM по имени сервиса "ollama"
+      - LOCAL_LLM_BASE_URL=http://ollama:11434/v1
+      - LOCAL_LLM_MODEL=gemma3:4b
+      - LOCAL_LLM_API_KEY=ollama
+    depends_on:
+      ollama:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ===== Локальная LLM (Ollama) =====
+  ollama:
+    image: ollama/ollama:latest
+    container_name: edu-ollama
+    command: >
+      sh -c "
+      ollama serve &
+      sleep 10 &&
+      ollama pull gemma3:4b &&
+      wait"
+    ports:
+      - "11434:11434"  # Опционально: доступ с хоста для отладки
+    volumes:
+      - ollama_data:/root/.ollama  # Сохраняем скачанные модели
+    environment:
+      - OLLAMA_HOST=0.0.0.0  # Разрешаем подключения извне контейнера
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: education-roadmap-redis
+    command: redis-server --appendonly yes
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: education-roadmap-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  celery_worker:
+    build: .
+    command: celery -A celery_app worker --loglevel=info
+    env_file: .env
+    depends_on:
+      - redis
+      - postgres
+    restart: unless-stopped
+
+  celery_beat:
+    build: .
+    command: celery -A celery_app beat --loglevel=info
+    env_file: .env
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: education-roadmap-ngrok
+    command: ["http", "api:8000"]
+    environment:
+      - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN}
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  api:
+    build: .
+    container_name: edu-api
+    command: [ "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000" ]  # ← Запуск Uvicorn
+    ports:
+      - "8000:8000"  # Доступ к API с хоста (опционально)
+    env_file: .env
+    depends_on:
+      - redis
+      - postgres
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  postgres_data:
+  ollama_data:

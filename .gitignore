@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+pip-wheel-metadata/
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Environment variables
+.env
+
+
+# IDE / editors
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Logs
+*.log
+logs/
+
+# Testing / coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Docker
+docker-compose.override.yml
+
+# Redis data / local volumes
+redis_data/
+appendonlydir/
+dump.rdb
+*.rdb
+*.aof
+
+# Aiogram / runtime cache
+*.session
+*.sqlite3
+*.db
+
+# OS files
+Thumbs.db
+Desktop.ini
